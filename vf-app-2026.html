@@ -24,7 +24,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
 <!-- v4.1 -->
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&family=Kaushan+Script&display=swap" rel="stylesheet">
 
 <!-- Firebase -->
 <script type="module">
@@ -2237,8 +2237,11 @@ function renderLiveBadge() {
 }
 
 // ─── AUDIO: interruttore (spento di default) ─────────────
+// v58: l'audio parte sempre spento a ogni apertura; il tasto 🔇/🔊 vale finche' l'app resta aperta
+var _soundOn = false;
+try { localStorage.removeItem('vf_sound'); } catch(e) {}
 function soundEnabled() {
-  try { return localStorage.getItem('vf_sound') === '1'; } catch(e) { return false; }
+  return _soundOn;
 }
 function _sndBtnHTML() {
   var on = soundEnabled();
@@ -2254,7 +2257,7 @@ function _refreshSndBtns() {
 }
 function toggleSound() {
   var on = !soundEnabled();
-  try { localStorage.setItem('vf_sound', on ? '1' : '0'); } catch(e) {}
+  _soundOn = on;
   _refreshSndBtns();
   if (on) { _beepShort(); }
 }
@@ -5568,11 +5571,127 @@ function _disegnaPost(d) {
   return cv;
 }
 
-function _condividiPost(cv, nomeFile, testoDiScorta) {
+
+// ─── v58: IMMAGINE DA CONDIVIDERE CON SFONDO FOTO (verticale 2:3) ─────────
+// Sfondi caricati su GitHub accanto all'app; se mancano si usa la vecchia grafica quadrata.
+var POST2_SFONDI = { prato: 'sfondo-risultato.jpg', indoor: 'sfondo-risultato-indoor.jpg' };
+var _post2Cache = {};
+function _post2Sfondo(sport) {
+  if (_post2Cache[sport]) return _post2Cache[sport];
+  _post2Cache[sport] = new Promise(function(res) {
+    var img = new Image();
+    img.onload = function() { res(img); };
+    img.onerror = function() { delete _post2Cache[sport]; res(null); };
+    img.src = POST2_SFONDI[sport];
+  });
+  return _post2Cache[sport];
+}
+// Disegno immagine risultato/gol su sfondo foto (formato 2:3, 1080x1620)
+var P2 = { VERDE:'#0f4a2c', ARANCIO:'#f07d28', BIANCO:'#ffffff' };
+function _p2font(w, px, fam){ return (fam==='script' ? '' : w+' ') + Math.round(px) + 'px ' + (fam==='script' ? "'Kaushan Script', cursive" : "'Bricolage Grotesque', sans-serif"); }
+function _p2alone(ctx, blur){ ctx.shadowColor='rgba(255,255,255,0.85)'; ctx.shadowBlur=blur; ctx.shadowOffsetX=0; ctx.shadowOffsetY=0; }
+function _p2noAlone(ctx){ ctx.shadowColor='transparent'; ctx.shadowBlur=0; }
+function _p2testo(ctx, x, y, t, font, col, al, spazio){
+  ctx.font=font; ctx.fillStyle=col; ctx.textBaseline='alphabetic';
+  if (spazio) { try { ctx.letterSpacing = spazio+'px'; } catch(e){} }
+  ctx.textAlign=al||'center'; ctx.fillText(t,x,y);
+  try { ctx.letterSpacing='0px'; } catch(e){}
+}
+function _p2largh(ctx, t, font, spazio){ ctx.font=font; try{ctx.letterSpacing=(spazio||0)+'px';}catch(e){} var w=ctx.measureText(t).width; try{ctx.letterSpacing='0px';}catch(e){} return w; }
+function _p2lineette(ctx, cx, y, wTesto, lung, col){ ctx.save(); _p2noAlone(ctx); ctx.strokeStyle=col; ctx.lineWidth=4; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(cx-wTesto/2-24-lung,y); ctx.lineTo(cx-wTesto/2-24,y); ctx.moveTo(cx+wTesto/2+24,y); ctx.lineTo(cx+wTesto/2+24+lung,y); ctx.stroke(); ctx.restore(); }
+// pennellata: tratto curvo che si assottiglia
+function _p2pennellata(ctx, x1, y1, x2, y2, spess, col){
+  ctx.save(); _p2noAlone(ctx); ctx.fillStyle=col; var n=40, top=[], bot=[];
+  for(var i=0;i<=n;i++){ var t=i/n, x=x1+(x2-x1)*t, y=y1+(y2-y1)*t - Math.sin(t*Math.PI)*spess*1.2;
+    var w=spess*(0.25+0.75*Math.sin(Math.min(1,t*1.15)*Math.PI*0.9)) * (0.9+0.1*Math.sin(i*1.7));
+    top.push([x,y-w/2]); bot.push([x,y+w/2]); }
+  ctx.beginPath(); ctx.moveTo(top[0][0],top[0][1]); top.forEach(function(p){ctx.lineTo(p[0],p[1]);}); for(var j=bot.length-1;j>=0;j--) ctx.lineTo(bot[j][0],bot[j][1]); ctx.closePath(); ctx.fill(); ctx.restore(); }
+// fascia a pennello (bordi irregolari)
+function _p2fascia(ctx, cx, cy, w, h, col){
+  ctx.save(); _p2noAlone(ctx); ctx.fillStyle=col; ctx.beginPath(); var x0=cx-w/2, x1=cx+w/2, y0=cy-h/2, y1=cy+h/2, k, s=0;
+  function r(i){ s=(Math.sin(i*12.9898)*43758.5453)%1; return Math.abs(s); }
+  ctx.moveTo(x0+20, y0+6);
+  for(k=0;k<=24;k++){ ctx.lineTo(x0+20+(w-40)*k/24, y0 + (r(k)*8) - 2); }
+  for(k=0;k<=6;k++){ ctx.lineTo(x1 - r(k+50)*22, y0 + h*k/6); }
+  for(k=24;k>=0;k--){ ctx.lineTo(x0+20+(w-40)*k/24, y1 - (r(k+90)*8) + 2); }
+  for(k=6;k>=0;k--){ ctx.lineTo(x0 + r(k+140)*22, y0 + h*k/6); }
+  ctx.closePath(); ctx.fill(); ctx.restore(); }
+
+function disegnaPost2(d, sfondo){
+  var W=1080, H=1620, cx=W/2;
+  var cv=document.createElement('canvas'); cv.width=W; cv.height=H; var ctx=cv.getContext('2d');
+  // sfondo: foto adattata in larghezza, tagliata un po' sopra e sotto
+  if (sfondo && sfondo.naturalWidth) { var s=W/sfondo.naturalWidth, hh=sfondo.naturalHeight*s; ctx.drawImage(sfondo, 0, -(hh-H)*0.45, W, hh); }
+  else { ctx.fillStyle='#eef5ea'; ctx.fillRect(0,0,W,H); }
+  // velo chiaro dietro ai testi per leggerli sempre
+  var g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'rgba(255,255,255,0.55)'); g.addColorStop(0.62,'rgba(255,255,255,0.40)'); g.addColorStop(0.8,'rgba(255,255,255,0)'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+
+  _p2alone(ctx,18);
+  _p2testo(ctx,cx,150,'HP VALCHISONE',_p2font(800,74),P2.VERDE,'center',4);
+  var fF=_p2font(800,40), wF=_p2largh(ctx,'FEMMINILE',fF,14);
+  _p2testo(ctx,cx+7,215,'FEMMINILE',fF,P2.ARANCIO,'center',14);
+  _p2lineette(ctx,cx,201,wF,90,P2.ARANCIO);
+
+  var titolo = d.tipo==='gol' ? 'Gol!' : 'Full Time';
+  var fT=_p2font(400,d.tipo==='gol'?210:190,'script');
+  _p2alone(ctx,24); _p2testo(ctx,cx,430,titolo,fT,P2.VERDE,'center');
+  var wT=_p2largh(ctx,titolo,fT);
+  _p2pennellata(ctx,cx-wT*0.42,478,cx+wT*0.48,462,16,P2.ARANCIO);
+
+  var y = 560;
+  if (d.tipo==='gol' && d.marcatrice) {
+    _p2fascia(ctx,cx,y+10,640,96,P2.VERDE);
+    _p2noAlone(ctx); _p2testo(ctx,cx,y+30,d.marcatrice,_p2font(700,46),P2.BIANCO,'center');
+    y += 110;
+  }
+  // squadre: il carattere si riduce finche' i nomi ci stanno
+  var dimS=62, maxL=cx-70; var fS=_p2font(800,dimS);
+  while(dimS>30 && (_p2largh(ctx,d.casa,fS)>maxL-20 || _p2largh(ctx,d.ospite,fS)>maxL-20)){ dimS-=2; fS=_p2font(800,dimS); }
+  _p2alone(ctx,16);
+  _p2testo(ctx,cx-36,y+70,d.casa,fS,P2.VERDE,'right');
+  _p2testo(ctx,cx+36,y+70,d.ospite,fS,P2.VERDE,'left');
+  ctx.save(); _p2noAlone(ctx); ctx.fillStyle=P2.ARANCIO; ctx.fillRect(cx-3,y+8,6,84); ctx.restore();
+  // punteggio
+  var fP=_p2font(400,d.tipo==='gol'?250:290,'script'); _p2alone(ctx,26);
+  var yP = y + (d.tipo==='gol'?320:350);
+  // numeri a destra e a sinistra del trattino: con 2 cifre si rimpiccioliscono
+  var dimP=d.tipo==='gol'?250:290, sc=String(d.golCasa), so=String(d.golOspite);
+  while(dimP>150 && Math.max(_p2largh(ctx,sc,fP),_p2largh(ctx,so,fP))>cx-150){ dimP-=10; fP=_p2font(400,dimP,'script'); }
+  _p2alone(ctx,26);
+  _p2testo(ctx,cx-62,yP,sc,fP,P2.VERDE,'right');
+  _p2testo(ctx,cx+62,yP,so,fP,P2.VERDE,'left');
+  ctx.save(); _p2noAlone(ctx); ctx.fillStyle=P2.ARANCIO; ctx.beginPath(); ctx.moveTo(cx-34,yP-92); ctx.lineTo(cx+36,yP-100); ctx.lineTo(cx+32,yP-86); ctx.lineTo(cx-36,yP-80); ctx.closePath(); ctx.fill(); ctx.restore();
+  // categoria
+  var yC = yP + 90; var fC=_p2font(800,40), wC=_p2largh(ctx,d.categoria,fC,5);
+  _p2alone(ctx,14); _p2testo(ctx,cx,yC,d.categoria,fC,P2.VERDE,'center',5); _p2lineette(ctx,cx,yC-14,wC,80,P2.ARANCIO);
+  // fascia con data o quarto
+  if (d.nota) { var yN=yC+105; _p2fascia(ctx,cx,yN,660,120,P2.VERDE); _p2noAlone(ctx);
+    var fN=_p2font(400,58,'script'); var dimN=58; while(dimN>34 && _p2largh(ctx,d.nota,fN)>590){dimN-=2; fN=_p2font(400,dimN,'script');}
+    _p2testo(ctx,cx,yN+20,d.nota,fN,P2.BIANCO,'center'); }
+  _p2noAlone(ctx);
+  return cv;
+}
+
+// prepara caratteri e sfondo, poi disegna; se lo sfondo non arriva usa la grafica quadrata
+function _post2(dati, datiVecchi, nome, testo) {
+  var sport = (INDOOR_IDS.indexOf(liveData.cat) >= 0) ? 'indoor' : 'prato';
+  var caratteri = Promise.all([
+    document.fonts ? document.fonts.load("400 100px 'Kaushan Script'") : null,
+    document.fonts ? document.fonts.load("800 60px 'Bricolage Grotesque'") : null
+  ]).catch(function(){});
+  Promise.all([caratteri, _post2Sfondo(sport)]).then(function(r) {
+    var img = r[1];
+    if (img) _condividiPost(disegnaPost2(dati, img), nome + '.jpg', testo, 'image/jpeg');
+    else _condividiPost(_disegnaPost(datiVecchi), nome + '.png', testo);
+  });
+}
+
+function _condividiPost(cv, nomeFile, testoDiScorta, tipo) {
   var fine = function(blob) {
     try {
       if (!blob) throw new Error('immagine non creata');
-      var file = new File([blob], nomeFile, { type: 'image/png' });
+      var file = new File([blob], nomeFile, { type: tipo || 'image/png' });
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         navigator.share({ files: [file] }).catch(function(e) {
           if (e && e.name === 'AbortError') return;   // annullato: nessun ripiego
@@ -5585,7 +5704,7 @@ function _condividiPost(cv, nomeFile, testoDiScorta) {
       _postDiScorta(testoDiScorta);
     }
   };
-  try { cv.toBlob(fine, 'image/png'); } catch (e) { _postDiScorta(testoDiScorta); }
+  try { if (tipo === 'image/jpeg') cv.toBlob(fine, 'image/jpeg', 0.9); else cv.toBlob(fine, 'image/png'); } catch (e) { _postDiScorta(testoDiScorta); }
 }
 
 function _postDiScorta(testo) {
@@ -5607,6 +5726,12 @@ function _postComuni() {
   };
 }
 
+function _post2Comuni() {
+  var c = _postComuni();
+  // nomi brevi (VALCHISONE, GENOVA HC...): nell'immagine verticale restano grandi e leggibili
+  return { casa: String(teamShort(liveData.home)).toUpperCase(), ospite: String(teamShort(liveData.away)).toUpperCase(), categoria: c.categoria,
+           golCasa: liveData.scoreHome || 0, golOspite: liveData.scoreAway || 0 };
+}
 function _conCaratteri(fn) {
   // I caratteri del sito devono essere pronti, altrimenti la tela ne usa altri
   if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
@@ -5625,7 +5750,11 @@ function shareGoalPost() {
     var min = (g.minute !== undefined ? g.minute : (g.minuteTotal || 0));
     d.marcatrice = chi ? (chi + '   ·   ' + min + "'") : (min + "'");
     d.nota = g.quarter ? (g.quarter + '° quarto') : 'in corso';
-    _condividiPost(_disegnaPost(d), 'gol-valchisone.png', _testoGol(g));
+    // v58: nell'immagine nuova solo il nome della marcatrice (niente numero ne' minuto)
+    var d2 = _post2Comuni(); d2.tipo = 'gol';
+    d2.marcatrice = String(g.player || '').trim();
+    d2.nota = d.nota;
+    _post2(d2, d, 'gol-valchisone', _testoGol(g));
   });
 }
 
@@ -5637,7 +5766,8 @@ function shareFullTimePost() {
     d.nota = new Date().toLocaleDateString('it-IT',
              { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     d.nota = d.nota.charAt(0).toUpperCase() + d.nota.slice(1);
-    _condividiPost(_disegnaPost(d), 'finale-valchisone.png', _testoFinale());
+    var d2 = _post2Comuni(); d2.tipo = 'full'; d2.nota = d.nota;
+    _post2(d2, d, 'finale-valchisone', _testoFinale());
   });
 }
 
