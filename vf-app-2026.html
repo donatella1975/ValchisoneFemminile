@@ -84,6 +84,7 @@
   window._fbGetArchivioStagione = (stagione, cb) => onValue(ref(db,'archivio/'+stagione), snap => cb(snap.val()), {onlyOnce:true});
   window._fbListenEvents= (cb)   => onValue(ref(db,'events'), snap => cb(snap.val()));
   window._fbSaveLive    = (data) => set(ref(db,'live'), data);
+  window._fbSetLiveField = (k, v) => set(ref(db,'live/'+k), v);
   window._fbListenLive  = (cb)   => onValue(ref(db,'live'), snap => cb(snap.val()));
   // v38: segnale di Firebase sullo stato della connessione. Non passa dalle regole.
   // v39: impostazioni societarie (nodo 'config', lettura pubblica)
@@ -532,6 +533,26 @@ body.on-live .hero { display:none; }
 .btn-add-goal:hover { background:#15622a; }
 .btn-update-min { background:var(--orange); color:white; border:none; border-radius:10px; padding:10px 16px; font-size:13px; font-weight:700; cursor:pointer; font-family:DM Sans,sans-serif; }
 .minute-input { width:70px; }
+
+/* v59: gestione live dalla panchina */
+.lv-clock { background:#1a3a22; border-radius:16px; padding:10px 12px 12px; margin-bottom:8px; text-align:center; color:white; transition:background .3s; }
+.lv-clock.lv-last { background:#c2410c; }
+.lv-clock.lv-over { background:#b91c1c; }
+.lv-clock-top { display:flex; align-items:center; justify-content:space-between; font-size:13px; font-weight:800; letter-spacing:.5px; }
+.lv-big { font-family:'Bricolage Grotesque',sans-serif; font-weight:800; font-size:clamp(64px,22vw,96px); line-height:1; letter-spacing:1px; margin:4px 0 2px; font-variant-numeric:tabular-nums; }
+.lv-sub { font-size:15px; opacity:.9; margin-bottom:8px; font-variant-numeric:tabular-nums; }
+.lv-sub b { font-size:18px; }
+.lv-score { display:flex; align-items:center; justify-content:center; gap:8px; border-top:1px solid rgba(255,255,255,.15); padding-top:8px; }
+.lv-team { flex:1; font-size:13px; font-weight:700; opacity:.92; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lv-num { font-family:'Bricolage Grotesque',sans-serif; font-size:30px; font-weight:800; min-width:72px; }
+.lv-btn { border:none; border-radius:14px; padding:18px 8px; font-size:19px; font-weight:800; cursor:pointer; touch-action:manipulation; font-family:'DM Sans',sans-serif; color:white; }
+.lc-cols { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.lc-col { border:1.5px solid; border-radius:14px; padding:8px; display:flex; flex-direction:column; gap:6px; min-width:0; }
+.lc-head { font-size:13px; font-weight:800; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lc-btn { background:white; border:1.5px solid; border-radius:10px; padding:11px 6px; font-size:14px; font-weight:800; cursor:pointer; touch-action:manipulation; font-family:'DM Sans',sans-serif; }
+.lc-n { display:inline-block; background:#1a7a2e; color:white; border-radius:9px; padding:0 7px; font-size:12px; margin-left:4px; }
+.lc-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.lc-chip { background:#f3f4f6; border:1.5px solid #e5e7eb; border-radius:14px; padding:8px 11px; font-size:13px; font-weight:700; color:#1a3a22; cursor:pointer; touch-action:manipulation; font-family:'DM Sans',sans-serif; }
 .sb-timer-wrap { display:flex; flex-direction:column; align-items:flex-end; gap:2px; }
 .sb-timer { font-family:'Bricolage Grotesque',sans-serif; font-size:clamp(22px,6vw,32px); font-weight:800; color:white; letter-spacing:1px; line-height:1; }
 .sb-timer-label { font-size:10px; color:rgba(255,255,255,.5); text-align:right; text-transform:uppercase; letter-spacing:.8px; }
@@ -2429,12 +2450,12 @@ function renderLivePage() {
 function _escHtml(x) {
   return String(x==null?'':x).replace(/[&<>"']/g, function(ch){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]; });
 }
-function addLiveComment(text) {
+function addLiveComment(text, extra) {
   text = String(text||'').trim();
   if (!text || !liveData || !liveData.active || !window._fbSetLiveComment) return;
   if (text.length > 140) text = text.slice(0, 140);
   const id = 'c' + Date.now() + Math.random().toString(36).slice(2, 5);
-  window._fbSetLiveComment(id, {id: id, text: text, ts: Date.now()});
+  window._fbSetLiveComment(id, Object.assign({id: id, text: text, ts: Date.now()}, extra || {}));
   if (/^corto\b/i.test(text) && liveData.timerRunning && _fermaSuCorto(liveData.cat)) {
     _clockNotice = { type: 'corner', ts: Date.now() }; _updateClockNotices();
   }
@@ -2448,32 +2469,60 @@ function sendLiveComment() {
   addLiveComment(t);
 }
 function deleteLiveComment(id) {
+  var c = liveData && liveData.comments && liveData.comments[id];
+  if (c && (c.corner === 'home' || c.corner === 'away') && window._fbSetLiveField) {
+    var key = c.corner === 'home' ? 'cornerHome' : 'cornerAway';
+    window._fbSetLiveField(key, Math.max(0, (liveData[key] || 0) - 1));
+  }
   if (window._fbDelLiveComment) window._fbDelLiveComment(id);
 }
 function _liveCommentList(l) {
   return l && l.comments ? Object.values(l.comments).filter(function(c){ return c && c.text; }).sort(function(a,b){ return (b.ts||0)-(a.ts||0); }) : [];
 }
+// v59: commenti rapidi divisi per squadra; il tiro corto aggiorna anche il contatore
+function _lcTeam(side) {
+  var l = liveData || {}; var name = side === 'home' ? l.home : l.away;
+  var v = String(name||'').toUpperCase().includes(VALCH);
+  return { name: teamShort(name||''), dot: v ? '🟢' : '⚪', v: v };
+}
+function liveTeamComment(side, tipo) {
+  if (!liveData || !liveData.active) return;
+  var t = _lcTeam(side), txt;
+  if (tipo === 'corto') txt = t.dot + ' Tiro corto a favore di ' + t.name;
+  else if (tipo === 'rigore') txt = t.dot + ' Rigore a favore di ' + t.name;
+  else txt = t.dot + ' Parata del portiere di ' + t.name;
+  if (tipo === 'corto') {
+    var key = side === 'home' ? 'cornerHome' : 'cornerAway';
+    var n = (liveData[key] || 0) + 1;
+    if (window._fbSetLiveField) window._fbSetLiveField(key, n);
+    if (liveData.timerRunning && _fermaSuCorto(liveData.cat)) { _clockNotice = { type: 'corner', ts: Date.now() }; _updateClockNotices(); }
+    addLiveComment(txt, { corner: side });
+  } else addLiveComment(txt);
+}
 function _liveCommentQuickHTML(l) {
-  const hV = (l.home||'').toUpperCase().includes(VALCH);
-  const mine = hV ? l.home : l.away, other = hV ? l.away : l.home;
-  const items = [
-    'Corto ' + abbrevTeam(mine, 22), 'Corto ' + abbrevTeam(other, 22),
-    'Rigore ' + abbrevTeam(mine, 22), 'Rigore ' + abbrevTeam(other, 22),
-    'Cartellino verde', 'Cartellino giallo', 'Cartellino rosso', 'Infortunio', 'Parata'
-  ];
-  return items.map(function(t){
-    return '<button type="button" data-t="' + _escHtml(t) + '" onclick="addLiveComment(this.dataset.t)" style="background:#f3f4f6;border:1.5px solid #e5e7eb;border-radius:14px;padding:6px 10px;font-size:12px;font-weight:700;color:#1a3a22;cursor:pointer;touch-action:manipulation">' + _escHtml(t) + '</button>';
+  function col(side) {
+    var t = _lcTeam(side), corti = (side === 'home' ? l.cornerHome : l.cornerAway) || 0;
+    var bg = t.v ? '#f0faf2' : '#f9fafb', bd = t.v ? '#86efac' : '#e5e7eb', fg = t.v ? '#14532d' : '#374151';
+    function b(tipo, et) { return '<button type="button" onclick="liveTeamComment(\'' + side + '\',\'' + tipo + '\')" class="lc-btn" style="border-color:' + bd + ';color:' + fg + '">' + et + '</button>'; }
+    return '<div class="lc-col" style="background:' + bg + ';border-color:' + bd + '">'
+      + '<div class="lc-head" style="color:' + fg + '">' + t.dot + ' ' + _escHtml(t.name) + '</div>'
+      + b('corto', 'Tiro corto' + (corti ? ' <span class="lc-n">' + corti + '</span>' : ''))
+      + b('rigore', 'Rigore') + b('parata', 'Parata') + '</div>';
+  }
+  var gen = ['Cartellino verde', 'Cartellino giallo', 'Cartellino rosso', 'Infortunio'].map(function(t){
+    return '<button type="button" data-t="' + _escHtml(t) + '" onclick="addLiveComment(this.dataset.t)" class="lc-chip">' + _escHtml(t) + '</button>';
   }).join('');
+  return '<div class="lc-cols">' + col('home') + col('away') + '</div><div class="lc-chips">' + gen + '</div>';
 }
 function _liveCommentsAdminHTML(l) {
   const list = _liveCommentList(l);
   const rows = list.map(function(c){
-    return '<div style="display:flex;align-items:center;gap:6px;padding:5px 8px;background:#f9fafb;border-radius:8px;margin-top:4px;font-size:12px"><span style="flex:1">' + _escHtml(c.text) + '</span><button type="button" onclick="deleteLiveComment(\'' + _escHtml(c.id) + '\')" style="background:none;border:none;color:#ef4444;font-size:14px;cursor:pointer;touch-action:manipulation">\u2715</button></div>';
+    return '<div style="display:flex;align-items:center;gap:6px;padding:7px 10px;background:#f9fafb;border-radius:8px;margin-top:4px;font-size:13px"><span style="flex:1">' + _escHtml(c.text) + '</span><button type="button" onclick="deleteLiveComment(\'' + _escHtml(c.id) + '\')" aria-label="Cancella commento" style="background:none;border:none;color:#ef4444;font-size:16px;cursor:pointer;touch-action:manipulation;padding:4px 8px">✕</button></div>';
   }).join('');
-  return '<div style="margin-bottom:10px"><div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#6b7280;margin-bottom:6px">\ud83d\udcac Commenti dal campo</div>'
-    + '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">' + _liveCommentQuickHTML(l) + '</div>'
-    + '<div style="display:flex;gap:6px"><input id="live-comment-input" type="text" maxlength="140" placeholder="Scrivi un commento..." style="flex:1;min-width:0;border:1.5px solid #e5e7eb;border-radius:10px;padding:9px 10px;font-size:13px">'
-    + '<button type="button" onclick="sendLiveComment()" style="background:#1a7a2e;color:white;border:none;border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation">Invia</button></div>'
+  return '<div style="margin-bottom:10px"><div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#6b7280;margin-bottom:6px">💬 Commenti dal campo <span style="text-transform:none;font-weight:600;letter-spacing:0">— un tocco e il commento parte</span></div>'
+    + _liveCommentQuickHTML(l)
+    + '<div style="display:flex;gap:6px;margin-top:8px"><input id="live-comment-input" type="text" maxlength="140" enterkeyhint="send" placeholder="Scrivi un commento..." onkeydown="if(event.key===\'Enter\'){event.preventDefault();sendLiveComment();}" style="flex:1;min-width:0;border:1.5px solid #d1d5db;border-radius:12px;padding:12px;font-size:16px">'
+    + '<button type="button" onclick="sendLiveComment()" style="background:#1a7a2e;color:white;border:none;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:800;cursor:pointer;touch-action:manipulation">Invia</button></div>'
     + rows + '</div>';
 }
 function _liveCommentsPublicHTML(l) {
@@ -2743,12 +2792,32 @@ function _openLiveForOperator() {
 }
 
 
+// v59: durante la diretta lo schermo di chi la gestisce resta acceso
+var _wakeLock = null, _wakeWanted = false, _wakePending = false;
+function _wakeOn() {
+  _wakeWanted = true;
+  if (_wakeLock || _wakePending || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  _wakePending = true;
+  navigator.wakeLock.request('screen').then(function(w){
+    _wakePending = false;
+    if (!_wakeWanted) { try { w.release(); } catch(e){} return; }
+    _wakeLock = w; w.addEventListener('release', function(){ _wakeLock = null; });
+  }).catch(function(){ _wakePending = false; });
+}
+function _wakeOff() {
+  _wakeWanted = false;
+  if (_wakeLock) { try { _wakeLock.release(); } catch(e){} _wakeLock = null; }
+}
+document.addEventListener('visibilitychange', function(){
+  if (document.visibilityState === 'visible' && _wakeWanted && liveData && liveData.active) _wakeOn();
+});
 function renderLiveAdminPanel() {
   const el = document.getElementById('live-admin-content');
   if (!el) return;
   _startConnWatch();
   setTimeout(_paintConnDot, 0);
   if (!liveData || !liveData.active) {
+    _wakeOff();
     const allPool = [...allMatches, ...allIndoor];
     // Live operator: mostra solo la sua partita
     const poolFiltered = _isLiveOnly
@@ -2771,6 +2840,7 @@ function renderLiveAdminPanel() {
         <button class="btn-live-start" onclick="startLive()">🔴 Avvia Live</button>
       </div>`;
   } else {
+    _wakeOn();
     const l = liveData;
     const QUARTER_NAMES = ['1° QUARTO','2° QUARTO','3° QUARTO','4° QUARTO'];
     const quarterLabel = QUARTER_NAMES[Math.min((liveData.half||1)-1,3)] || '1° QUARTO';
@@ -2793,30 +2863,34 @@ function renderLiveAdminPanel() {
     var _cmtVal = _cmtInp ? _cmtInp.value : '';
     var _cmtFocus = !!(_cmtInp && document.activeElement === _cmtInp);
     el.innerHTML = `
-      <!-- SCORE -->
-      <div style="background:#1a3a22;border-radius:12px;padding:10px 12px;margin-bottom:8px;text-align:center;color:white">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
-          <span style="font-size:11px;font-weight:700;opacity:.7;display:flex;align-items:center">${quarterLabel} <span style="opacity:.8;font-weight:600;margin-left:4px">(${_quarterMin(l.cat)}')</span>${_sndBtnHTML()}</span>
-          <span style="font-size:11px;opacity:.7">⏱ <strong id="admin-timer-display">00:00</strong> | tot <strong id="admin-timer-total">00:00</strong></span>
+      <!-- v59: CRONOMETRO GRANDE (leggibile dalla panchina) + PUNTEGGIO -->
+      <div class="lv-clock">
+        <div class="lv-clock-top">
+          <span class="lv-q">${quarterLabel} <span style="opacity:.75;font-weight:600">(${_quarterMin(l.cat)}')</span></span>
+          ${_sndBtnHTML()}
         </div>
-        <div style="display:flex;align-items:center;justify-content:center;gap:6px">
-          <span style="font-size:12px;font-weight:700;max-width:100px;text-align:right;opacity:.9">${l.home}</span>
-          <span style="font-size:32px;font-weight:800;font-family:'Bricolage Grotesque',sans-serif;min-width:80px;text-align:center">${l.scoreHome||0}–${l.scoreAway||0}</span>
-          <span style="font-size:12px;font-weight:700;max-width:100px;text-align:left;opacity:.9">${l.away}</span>
+        <div class="lv-big" id="admin-timer-display">00:00</div>
+        <div class="lv-sub"><span id="admin-timer-leftwrap">mancano <b id="admin-timer-left">--:--</b></span> · totale <b id="admin-timer-total">00:00</b></div>
+        <div class="lv-score">
+          <span class="lv-team" style="text-align:right">${teamShort(l.home)}</span>
+          <span class="lv-num">${l.scoreHome||0}–${l.scoreAway||0}</span>
+          <span class="lv-team" style="text-align:left">${teamShort(l.away)}</span>
         </div>
-        ${liveData.quarterEnded && (liveData.half||1) < 4 ? `<div style="font-size:11px;font-weight:700;color:#fb923c;margin-top:4px;background:rgba(251,146,60,.15);border-radius:8px;padding:4px 10px">${(['','2° Quarto','3° Quarto','4° Quarto'][liveData.half||1] ? ('⏸ Intervallo ' + _intervalMin(l.cat, liveData.half||1) + ' min → ' + ['','2° Quarto','3° Quarto','4° Quarto'][liveData.half||1]) : '')}</div>` : ''}
+        ${liveData.quarterEnded && (liveData.half||1) < 4 ? `<div style="font-size:12px;font-weight:700;color:#fb923c;margin-top:6px;background:rgba(251,146,60,.15);border-radius:8px;padding:5px 10px">${(['','2° Quarto','3° Quarto','4° Quarto'][liveData.half||1] ? ('⏸ Intervallo ' + _intervalMin(l.cat, liveData.half||1) + ' min → ' + ['','2° Quarto','3° Quarto','4° Quarto'][liveData.half||1]) : '')}</div>` : ''}
       </div>
-      <div id="conn-dot" style="text-align:center;border-radius:10px;padding:6px 10px;margin-bottom:8px;font-size:12px;font-weight:800;background:#dcfce7;color:#166534;border:1.5px solid #22c55e">\u25cf collegata</div>
-      <!-- TIMER CONTROLS -->
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">
-        ${liveData.quarterEnded
-          ? `<button onclick="startNextQuarter()" style="grid-column:1/-1;background:#1a7a2e;color:white;border:none;border-radius:10px;padding:14px;font-size:15px;font-weight:700;cursor:pointer">▶ Avvia ${['','2°','3°','4°'][(liveData.half||1)]} Quarto</button>`
-          : `<button class="btn-timer-start" onclick="timerStart()" style="padding:12px;font-size:14px">${liveData.timerRunning?'▶ In corso':'▶ Avvia'}</button>
-        <button class="btn-timer-pause" onclick="timerPause()" style="padding:12px;font-size:14px">⏸ Pausa</button>
-        <button class="btn-timer-half" onclick="timerHalf()" style="padding:12px;font-size:13px">${isLastQuarter?'🏁 Fine 4° Quarto':('🔄 Fine '+(['1°','2°','3°','4°'][(liveData.half||1)-1])+'')}</button>`
-        }
-        <button class="btn-timer-reset" onclick="timerReset()" style="padding:12px;font-size:14px">↺ Reset</button>
+      <!-- TIMER CONTROLS: Avvia e Pausa grandi -->
+      ${liveData.quarterEnded
+        ? `<button onclick="startNextQuarter()" class="lv-btn" style="width:100%;background:#1a7a2e;margin-bottom:8px">▶ Avvia ${['','2°','3°','4°'][(liveData.half||1)]} Quarto</button>
+           <button onclick="shareQuarterPost()" style="width:100%;background:#25D366;color:white;border:none;border-radius:14px;padding:15px 8px;font-size:16px;font-weight:800;cursor:pointer;touch-action:manipulation;font-family:DM Sans,sans-serif;margin-bottom:8px">\ud83d\udcf2 Manda il parziale \u2014 fine ${(liveData.half||1)}\u00b0 quarto</button>`
+        : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+            <button class="lv-btn" onclick="timerStart()" style="background:${liveData.timerRunning?'#86efac':'#22c55e'};color:${liveData.timerRunning?'#14532d':'white'}">${liveData.timerRunning?'▶ In corso':'▶ Avvia'}</button>
+            <button class="lv-btn" onclick="timerPause()" style="background:${liveData.timerRunning?'#f59e0b':'#fde68a'};color:${liveData.timerRunning?'white':'#92400e'}">⏸ Pausa</button>
+          </div>`}
+      <div style="display:grid;grid-template-columns:${liveData.quarterEnded?'1fr':'2fr 1fr'};gap:6px;margin-bottom:8px">
+        ${liveData.quarterEnded ? '' : `<button class="btn-timer-half" onclick="timerHalf()" style="padding:11px;font-size:13px">${isLastQuarter?'🏁 Fine 4° Quarto':('🔄 Fine '+(['1°','2°','3°','4°'][(liveData.half||1)-1])+' quarto')}</button>`}
+        <button class="btn-timer-reset" onclick="timerReset()" style="padding:11px;font-size:13px">↺ Reset</button>
       </div>
+      <div id="conn-dot" style="text-align:center;border-radius:10px;padding:6px 10px;margin-bottom:8px;font-size:12px;font-weight:800;background:#dcfce7;color:#166534;border:1.5px solid #22c55e">● collegata</div>
       <!-- ADD GOAL -->
       <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:#6b7280;margin-bottom:8px">Aggiungi gol</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
@@ -2830,43 +2904,14 @@ function renderLiveAdminPanel() {
         </button>
       </div>
       <button onclick="openRosaQuick()" style="width:100%;background:#fff;border:1.5px solid #d1fae5;border-radius:12px;padding:10px;font-size:13px;font-weight:800;color:#1a7a2e;cursor:pointer;touch-action:manipulation;margin-bottom:8px;font-family:DM Sans,sans-serif">👥 Rosa ${(CATS[l.cat] && CATS[l.cat].label) || ''} (${rosaValchisone.filter(function(x){ return x.cat === l.cat; }).length})</button>
-      <div style="display:grid;grid-template-columns:2fr 1fr;gap:6px;margin-bottom:10px">
-        <button onclick="shareGoalPost()" style="background:#25D366;color:white;border:none;border-radius:12px;padding:13px 8px;font-size:14px;font-weight:800;cursor:pointer;touch-action:manipulation;font-family:DM Sans,sans-serif">\ud83d\udcf2 Manda il gol</button>
-        <button onclick="shareFullTimePost()" style="background:#f0faf2;color:#1a7a2e;border:2px solid #25D366;border-radius:12px;padding:13px 8px;font-size:13px;font-weight:800;cursor:pointer;touch-action:manipulation;font-family:DM Sans,sans-serif">\ud83c\udfc1 Finale</button>
-      </div>
+      <!-- v60: immagini da mandare su WhatsApp solo a fine quarto e a fine partita -->
+      <button onclick="shareFullTimePost()" style="width:100%;background:${liveData.finished?'#25D366':'#f0faf2'};color:${liveData.finished?'white':'#1a7a2e'};border:2px solid #25D366;border-radius:14px;padding:${liveData.finished?'16px':'11px'} 8px;font-size:${liveData.finished?'17px':'13px'};font-weight:800;cursor:pointer;touch-action:manipulation;font-family:DM Sans,sans-serif;margin-bottom:10px">\ud83c\udfc1 ${liveData.finished?'Manda il risultato finale':'Risultato finale (a fine partita)'}</button>
       ${_clockNoticeHTML()}
       <div style="margin-bottom:8px;font-size:12px;font-weight:700;color:#92400e;background:#fffbeb;border:1.5px solid #fde68a;border-radius:10px;padding:8px 10px;line-height:1.35">${(_fermaSuGol(l.cat) || _fermaSuCorto(l.cat))
         ? '\u23f1 Regolamento di questa categoria: ferma il cronometro (\u23f8 Pausa) su ' + [_fermaSuGol(l.cat) ? 'ogni gol' : null, _fermaSuCorto(l.cat) ? 'ogni tiro corto' : null].filter(Boolean).join(' e su ') + ', e riavvialo alla ripresa.'
         : '\u23f1 Regolamento di questa categoria: il cronometro <u>non si ferma</u> su gol e tiri corti. Usa \u23f8 Pausa solo per interruzioni lunghe.'}</div>
-      <!-- TIRI CORTI (solo admin) -->
-      ${_isLiveOnly ? '' : `
-      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:#6b7280;margin-bottom:5px">Tiri corti (penalty corner)</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">
-        <div style="background:#f0faf2;border-radius:10px;padding:8px 10px;text-align:center">
-          <div style="font-size:10px;font-weight:700;color:#1a7a2e;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${abbrevTeam(l.home,14)}</div>
-          <div style="font-size:24px;font-weight:800;font-family:'Bricolage Grotesque',sans-serif;color:#1a7a2e">${l.cornerHome||0}</div>
-          <div style="display:flex;gap:4px;justify-content:center;margin-top:6px">
-            <button onclick="addCorner('home')" style="background:#1a7a2e;color:white;border:none;border-radius:8px;padding:6px 12px;font-size:16px;font-weight:700;cursor:pointer;touch-action:manipulation">+</button>
-            <button onclick="removeCorner('home')" style="background:#fee2e2;color:#dc2626;border:none;border-radius:8px;padding:6px 12px;font-size:16px;font-weight:700;cursor:pointer;touch-action:manipulation">−</button>
-          </div>
-        </div>
-        <div style="background:#fafafa;border-radius:10px;padding:8px 10px;text-align:center;border:1px solid #f3f4f6">
-          <div style="font-size:10px;font-weight:700;color:#6b7280;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${abbrevTeam(l.away,14)}</div>
-          <div style="font-size:24px;font-weight:800;font-family:'Bricolage Grotesque',sans-serif;color:#374151">${l.cornerAway||0}</div>
-          <div style="display:flex;gap:4px;justify-content:center;margin-top:6px">
-            <button onclick="addCorner('away')" style="background:#374151;color:white;border:none;border-radius:8px;padding:6px 12px;font-size:16px;font-weight:700;cursor:pointer;touch-action:manipulation">+</button>
-            <button onclick="removeCorner('away')" style="background:#fee2e2;color:#dc2626;border:none;border-radius:8px;padding:6px 12px;font-size:16px;font-weight:700;cursor:pointer;touch-action:manipulation">−</button>
-          </div>
-        </div>
-      </div>
-      `}
       ${_liveCommentsAdminHTML(l)}
-      ${_isLiveOnly ? '' : `
-      <!-- PULSANTE PDF -->
-      <div style="margin-bottom:8px">
-        <button onclick="generateRefertoLive()" style="background:#2563eb;color:white;border:none;border-radius:10px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;width:100%;touch-action:manipulation">📄 Scarica Referto Arbitrale</button>
-      </div>
-      `}
+      <!-- v59: pulsante Referto Arbitrale tolto (la funzione generateRefertoLive resta) -->
       <div style="border-top:1px solid #f3f4f6;padding-top:10px;margin-bottom:14px;display:flex;gap:8px">
         <button class="btn-live-stop" style="background:#dc2626;padding:10px;font-size:12px;flex:1;border-radius:10px" onclick="finePartita()">🏁 Fine partita</button>
         <button class="btn-live-stop" style="padding:10px;font-size:12px;flex:1;border-radius:10px;background:#6b7280" onclick="stopLive()">⏹ Chiudi live</button>
@@ -3215,8 +3260,12 @@ function timerHalf() {
     if (!confirm('Fine 4° Quarto — terminare la partita?')) return;
     const partial = getPartialMs(liveData);
     const newTotal = (liveData.totalElapsed||0) + partial;
-    window._fbSaveLive({...liveData, timerRunning: false, timerStart: null, timerElapsed: partial, totalElapsed: newTotal, finished: true});
+    var fin4 = {...liveData, timerRunning: false, timerStart: null, timerElapsed: partial, totalElapsed: newTotal, finished: true};
+    window._fbSaveLive(fin4);
     playWhistle('triple');
+    setTimeout(function(){
+      addLiveComment('Finale: ' + teamShort(fin4.home) + ' ' + (fin4.scoreHome || 0) + ' \u2013 ' + (fin4.scoreAway || 0) + ' ' + teamShort(fin4.away));
+    }, 300);
     showFinalResult();
     return;
   }
@@ -3234,6 +3283,10 @@ function timerHalf() {
   };
   window._fbSaveLive(updated);
   playWhistle('single');
+  // v60: il parziale compare nei commenti della diretta
+  setTimeout(function(){
+    addLiveComment('Fine ' + cur + '\u00b0 quarto: ' + teamShort(updated.home) + ' ' + (updated.scoreHome || 0) + ' \u2013 ' + (updated.scoreAway || 0) + ' ' + teamShort(updated.away));
+  }, 300);
 }
 
 function startNextQuarter() {
@@ -3278,6 +3331,18 @@ function startTimerTick() {
     if (el2) el2.textContent = total;
     if (el3) el3.textContent = partial;
     if (el4) el4.textContent = total;
+    // v59: quanto manca alla fine del quarto; ultimo minuto in arancione, tempo scaduto in rosso
+    var elL = document.getElementById('admin-timer-left');
+    if (el3 && elL) {
+      var leftMs = _quarterMin(liveData.cat) * 60000 - getPartialMs(liveData);
+      var big = el3.closest ? el3.closest('.lv-clock') : null;
+      if (leftMs >= 0) elL.textContent = msToDisplay(leftMs);
+      else elL.textContent = '+' + msToDisplay(-leftMs);
+      if (big) {
+        big.classList.toggle('lv-last', leftMs > 0 && leftMs <= 60000 && !liveData.quarterEnded);
+        big.classList.toggle('lv-over', leftMs <= 0 && !liveData.quarterEnded);
+      }
+    }
     if (el5) el5.textContent = half;
 
     _updateClockNotices();
@@ -5633,8 +5698,9 @@ function disegnaPost2(d, sfondo){
   _p2testo(ctx,cx+7,215,'FEMMINILE',fF,P2.ARANCIO,'center',14);
   _p2lineette(ctx,cx,201,wF,90,P2.ARANCIO);
 
-  var titolo = d.tipo==='gol' ? 'Gol!' : 'Full Time';
-  var fT=_p2font(400,d.tipo==='gol'?210:190,'script');
+  var titolo = d.titolo || (d.tipo==='gol' ? 'Gol!' : 'Full Time');
+  var dimT = d.tipo==='gol' ? 210 : 190, fT=_p2font(400,dimT,'script');
+  while (dimT > 110 && _p2largh(ctx,titolo,fT) > W-150) { dimT -= 6; fT=_p2font(400,dimT,'script'); }
   _p2alone(ctx,24); _p2testo(ctx,cx,430,titolo,fT,P2.VERDE,'center');
   var wT=_p2largh(ctx,titolo,fT);
   _p2pennellata(ctx,cx-wT*0.42,478,cx+wT*0.48,462,16,P2.ARANCIO);
@@ -5662,8 +5728,22 @@ function disegnaPost2(d, sfondo){
   _p2testo(ctx,cx-62,yP,sc,fP,P2.VERDE,'right');
   _p2testo(ctx,cx+62,yP,so,fP,P2.VERDE,'left');
   ctx.save(); _p2noAlone(ctx); ctx.fillStyle=P2.ARANCIO; ctx.beginPath(); ctx.moveTo(cx-34,yP-92); ctx.lineTo(cx+36,yP-100); ctx.lineTo(cx+32,yP-86); ctx.lineTo(cx-36,yP-80); ctx.closePath(); ctx.fill(); ctx.restore();
+  // v60: marcatrici di Valchisone (solo immagine finale), su 1 o 2 righe
+  var extra = 0;
+  if (d.marcatrici) {
+    var fM=_p2font(700,46), righe=[d.marcatrici];
+    if (_p2largh(ctx,d.marcatrici,fM) > W-160) {
+      var parti=d.marcatrici.split(' · '), r1=[], r2=[];
+      parti.forEach(function(x){ if (_p2largh(ctx,r1.concat([x]).join(' · '),fM) <= W-160 && !r2.length) r1.push(x); else r2.push(x); });
+      righe=[r1.join(' · '), r2.join(' · ')].filter(Boolean);
+      var dimM=46; while (dimM>28 && righe.some(function(r){ return _p2largh(ctx,r,fM) > W-140; })) { dimM-=2; fM=_p2font(700,dimM); }
+    }
+    _p2alone(ctx,16);
+    righe.forEach(function(r,i){ _p2testo(ctx,cx,yP+70+i*54,(i===0?'\ud83c\udfd1 ':'')+r,fM,P2.VERDE,'center'); });
+    extra = righe.length*54 + 8;
+  }
   // categoria
-  var yC = yP + 90; var fC=_p2font(800,40), wC=_p2largh(ctx,d.categoria,fC,5);
+  var yC = yP + 90 + extra; var fC=_p2font(800,40), wC=_p2largh(ctx,d.categoria,fC,5);
   _p2alone(ctx,14); _p2testo(ctx,cx,yC,d.categoria,fC,P2.VERDE,'center',5); _p2lineette(ctx,cx,yC-14,wC,80,P2.ARANCIO);
   // fascia con data o quarto
   if (d.nota) { var yN=yC+105; _p2fascia(ctx,cx,yN,660,120,P2.VERDE); _p2noAlone(ctx);
@@ -5726,6 +5806,32 @@ function _postComuni() {
   };
 }
 
+function _marcatriciValch() {
+  // "Martina Ra. ×2 · Sofia Fe." in ordine di gol; i gol senza nome non compaiono
+  var gs = Object.values((liveData && liveData.goals) || {}).filter(function(g){ return g && String(g.team||'').toUpperCase().includes(VALCH) && String(g.player||'').trim(); });
+  gs.sort(function(a,b){ return (parseInt(String(a.id).replace(/^g/,''),10)||0) - (parseInt(String(b.id).replace(/^g/,''),10)||0); });
+  var ordine = [], conta = {};
+  gs.forEach(function(g){ var n = String(g.player).trim(); if (!conta[n]) { conta[n] = 0; ordine.push(n); } conta[n]++; });
+  return ordine.map(function(n){ return n + (conta[n] > 1 ? ' \u00d7' + conta[n] : ''); }).join(' \u00b7 ');
+}
+function _quartoFinito() { return liveData ? (liveData.half || 1) : 1; }
+function shareQuarterPost() {
+  if (!liveData) { alert('Nessuna diretta in corso.'); return; }
+  var q = _quartoFinito();
+  _conCaratteri(function() {
+    var d = _postComuni(); d.tipo = 'full'; d.nota = 'Fine ' + q + '\u00b0 quarto';
+    var d2 = _post2Comuni(); d2.tipo = 'full'; d2.titolo = 'Fine ' + q + '\u00b0 quarto';
+    var oggi = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    d2.nota = oggi.charAt(0).toUpperCase() + oggi.slice(1);
+    _post2(d2, d, 'parziale-valchisone', _testoParziale(q));
+  });
+}
+function _testoParziale(q) {
+  var cat = (CATS[liveData.cat] && CATS[liveData.cat].label) ? ' \u2014 ' + CATS[liveData.cat].label : '';
+  return '\ud83c\udfd1 Fine ' + q + '\u00b0 quarto' + cat + '\n\n'
+    + _fitName(liveData.home, 25) + '  ' + (liveData.scoreHome || 0) + ' - ' + (liveData.scoreAway || 0) + '  ' + _fitName(liveData.away, 25)
+    + '\n\nSegui la diretta \ud83d\udc49 ' + VF_APP_URL;
+}
 function _post2Comuni() {
   var c = _postComuni();
   // nomi brevi (VALCHISONE, GENOVA HC...): nell'immagine verticale restano grandi e leggibili
@@ -5767,6 +5873,7 @@ function shareFullTimePost() {
              { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     d.nota = d.nota.charAt(0).toUpperCase() + d.nota.slice(1);
     var d2 = _post2Comuni(); d2.tipo = 'full'; d2.nota = d.nota;
+    d2.marcatrici = _marcatriciValch();
     _post2(d2, d, 'finale-valchisone', _testoFinale());
   });
 }
