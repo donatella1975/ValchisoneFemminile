@@ -1096,7 +1096,7 @@ body.on-live .hero { display:none; }
     <h2 style="font-family:'Bricolage Grotesque',sans-serif;font-size:20px;font-weight:800;margin-bottom:16px">🔐 Accesso</h2>
     <button class="btn btn-green" onclick="doLoginGoogle()" style="width:100%;margin-bottom:6px">Accedi con Google (amministratrice)</button>
     <div style="text-align:center;color:#9ca3af;font-size:12px;margin:14px 0">oppure — operatore della diretta</div>
-    <div class="form-field"><label>Email</label><input type="email" id="op-email" autocomplete="username" autocapitalize="none" aria-label="Email operatore" placeholder="email che ti ha dato Lella"></div>
+    <div class="form-field"><label>Email</label><input type="email" id="op-email" autocomplete="username" autocapitalize="none" aria-label="Email operatore" placeholder="email che ti ha dato Donatella"></div>
     <div class="form-field"><label>Password</label><input type="password" id="op-pwd" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLoginEmail()" aria-label="Password operatore"></div>
     <button class="btn btn-green" onclick="doLoginEmail()">Accedi come operatore</button>
     <div id="login-error" style="color:#dc2626;font-size:12px;margin-top:10px;display:none"></div>
@@ -2853,7 +2853,7 @@ function renderLiveAdminPanel() {
       .map(m => `<option value="${m.id}">${fmtDate(m.date)} ${m.time||''} – ${teamShort(m.home)} vs ${teamShort(m.away)}${CATS[m.cat] ? ' (' + CATS[m.cat].label + ')' : ''}</option>`)
       .join('');
     if (_isLiveOnly && !poolFiltered.length) {
-      el.innerHTML = '<div style="text-align:center;padding:10px 4px"><div style="font-size:34px">🏑</div><p style="font-size:15px;color:#1a3a22;font-weight:700;margin:6px 0">Nessuna diretta assegnata a questo accesso</p><p style="font-size:13px;color:#6b7280;line-height:1.5">Se la partita è finita: grazie per la diretta! 💚🧡<br>Se deve ancora iniziare, chiedi a Lella di assegnartela: comparirà qui da sola.</p></div>';
+      el.innerHTML = '<div style="text-align:center;padding:10px 4px"><div style="font-size:34px">🏑</div><p style="font-size:15px;color:#1a3a22;font-weight:700;margin:6px 0">Nessuna diretta assegnata a questo accesso</p><p style="font-size:13px;color:#6b7280;line-height:1.5">Se la partita è finita: grazie per la diretta! 💚🧡<br>Se deve ancora iniziare, chiedi a Donatella di assegnartela: comparirà qui da sola.</p></div>';
       return;
     }
     el.innerHTML = `
@@ -6480,10 +6480,10 @@ var GUIDA = {
     ['🔴', 'Punteggio in tempo reale', '<p>In <b>alcune partite</b> il punteggio viene aggiornato da bordo campo. Quando c\'è una diretta il pulsante <span class="g-k">🔴 Live</span> si accende e compare «Partita in corso!».</p><p>Vedi punteggio, quarto, tempo, <b>commenti dal campo</b> e <b>marcatrici</b>. Si aggiorna da solo, senza ricaricare.</p><p>L\'audio parte spento: tocca <span class="g-k">🔇 Audio</span> se vuoi il fischio. Il tempo ufficiale è quello dell\'arbitro.</p>'],
     ['🏆', 'Classifiche ed eventi', '<p>Le <b>classifiche</b> si calcolano da sole: punti, giocate, vinte (V), pareggiate (N), perse (P), gol fatti, subiti e differenza. Sotto ci sono i risultati per giornata.</p><p>In <b>📅 Eventi</b> trovi finali nazionali e qualificazioni con date e città.</p>'],
     ['🖨️', 'Stampa', '<p>Dal pulsante <span class="g-k">🖨️ Stampa</span> in Prato o Indoor: <b>📋 Calendario e risultati</b> (tabella compatta) oppure <b>📅 Calendario mensile</b> (un mese per foglio). Usa le scelte che hai fatto; puoi anche salvare in PDF.</p>'],
-    ['🔒', 'Privacy e segnalazioni', '<p>Delle atlete compaiono solo nome e iniziale del cognome. L\'app non chiede dati e non manda notifiche.</p><p>Hai notato un errore o hai un\'idea? Scrivi a Lella.</p>']
+    ['🔒', 'Privacy e segnalazioni', '<p>Delle atlete compaiono solo nome e iniziale del cognome. L\'app non chiede dati e non manda notifiche.</p><p>Hai notato un errore o hai un\'idea? Scrivi a Donatella.</p>']
   ],
   diretta: [
-    ['🔗', 'Entra con il link', '<p>Tocca il <b>link personale</b> che ti ha mandato Lella su WhatsApp: entri da sola/o, senza scrivere niente. In alto vedi «👤 Collegato come diretta…».</p><p>Il link vale per quella partita, fino a un\'ora dopo la fine. Se esci per sbaglio, <b>tocca di nuovo il link</b>.</p><p>Qualche minuto prima dell\'inizio tocca <span class="g-k g-r">🔴 Avvia Live</span> e conferma con OK.</p>'],
+    ['🔗', 'Entra con il link', '<p>Tocca il <b>link personale</b> che ti ha mandato Donatella su WhatsApp: entri da sola/o, senza scrivere niente. In alto vedi «👤 Collegato come diretta…».</p><p>Il link vale per quella partita, fino a un\'ora dopo la fine. Se esci per sbaglio, <b>tocca di nuovo il link</b>.</p><p>Qualche minuto prima dell\'inizio tocca <span class="g-k g-r">🔴 Avvia Live</span> e conferma con OK.</p>'],
     ['⏱️', 'Il cronometro', '<p>Al fischio tocca <span class="g-k g-g">▶ Avvia</span>. Quando l\'arbitro ferma il gioco <span class="g-k g-y">⏸ Pausa</span>, poi di nuovo Avvia. Il riquadro giallo ti dice se in quella categoria il tempo si ferma su gol e tiri corti.</p><p>Il numero grande è il tempo del quarto; sotto «mancano» e il totale. Ultimo minuto <b style="color:#c2410c">arancione</b>, tempo scaduto <b style="color:#b91c1c">rosso</b>. Lo schermo resta acceso da solo.</p>'],
     ['🏑', 'Segna un gol', '<p>Sotto <b>Aggiungi gol</b> tocca la squadra. <b>Valchisone:</b> tocca chi ha segnato; se non lo sai, <span class="g-k g-g">GOL — marcatrice da definire</span>. <b>Avversarie:</b> basta un tocco.</p><p>Errore? In fondo, in <b>Gol segnati</b>: <span class="g-k">✕</span> per togliere, <span class="g-k">✏️</span> per cambiare il nome.</p>'],
     ['💬', 'Commenti dal campo', '<p>Due colonne, una per squadra: <span class="g-k">Tiro corto</span> (conta anche i corti), <span class="g-k">Rigore</span>, <span class="g-k">Parata</span>. Sotto cartellini e infortunio. Puoi anche scrivere e toccare <span class="g-k g-g">Invia</span>. <span class="g-k">✕</span> cancella un commento.</p>'],
@@ -6494,7 +6494,10 @@ var GUIDA = {
 };
 var _guidaTab = 'famiglie';
 function openGuida(tab) {
+  // v67: la guida per la diretta la vede solo chi e' collegato (admin o operatore)
+  var dentro = !!window._authUser;
   _guidaTab = tab || _guidaTab || 'famiglie';
+  if (!dentro) _guidaTab = 'famiglie';
   var ov = document.getElementById('guida-modal');
   if (!ov) {
     ov = document.createElement('div'); ov.id = 'guida-modal'; ov.className = 'g-ov';
@@ -6507,7 +6510,7 @@ function openGuida(tab) {
   }).join('');
   ov.innerHTML = '<div class="g-box">'
     + '<div class="g-top"><div class="g-tit">📖 Guida all\'app</div><button type="button" class="g-x" onclick="closeGuida()" aria-label="Chiudi">✕</button></div>'
-    + '<div class="g-tabs"><button type="button" class="' + (_guidaTab === 'famiglie' ? 'on' : '') + '" onclick="openGuida(\'famiglie\')">Per chi guarda</button><button type="button" class="' + (_guidaTab === 'diretta' ? 'on' : '') + '" onclick="openGuida(\'diretta\')">Per chi fa la diretta</button></div>'
+    + (dentro ? '<div class="g-tabs"><button type="button" class="' + (_guidaTab === 'famiglie' ? 'on' : '') + '" onclick="openGuida(\'famiglie\')">Per chi guarda</button><button type="button" class="' + (_guidaTab === 'diretta' ? 'on' : '') + '" onclick="openGuida(\'diretta\')">Per chi fa la diretta</button></div>' : '')
     + '<div class="g-scroll">'
     + (_guidaTab === 'famiglie' ? '<button type="button" class="g-tour" onclick="closeGuida();try{localStorage.removeItem(\'tour_done_v4\')}catch(e){};startTour()">▶ Tour veloce (1 minuto)</button>' : '')
     + sez
