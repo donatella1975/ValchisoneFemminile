@@ -29,7 +29,7 @@
 <!-- Firebase -->
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-  import { getDatabase, ref, set, onValue, remove, update } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+  import { getDatabase, ref, set, onValue, remove, update, goOffline, goOnline } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
   import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
   const app = initializeApp({
     apiKey: "AIzaSyBVQTEGdLGatDNTIBYm5STrAz2BdsWFD3g",
@@ -91,6 +91,8 @@
   window._fbSaveCfgCrono   = (data) => set(ref(db,'config/cronometro'), data);
   window._fbListenCfgCrono = (cb)   => onValue(ref(db,'config/cronometro'), snap => cb(snap.val()), () => cb(null));
   window._fbListenConnected = (cb) => onValue(ref(db,'.info/connected'), snap => cb(snap.val() === true), () => cb(false));
+  window._fbOffline = () => goOffline(db);
+  window._fbOnline  = () => goOnline(db);
   window._fbRemoveLive  = ()     => remove(ref(db,'live'));
 </script>
 
@@ -565,6 +567,11 @@ body.on-live .hero { display:none; }
 .minute-input { width:70px; }
 
 
+
+/* v71: avviso connessione */
+#conn-warn { position:fixed; left:12px; right:12px; bottom:14px; z-index:10040; background:#7f1d1d; color:white; border-radius:14px; padding:12px 14px; font-size:13.5px; line-height:1.4; box-shadow:0 8px 30px rgba(0,0,0,.3); display:flex; gap:10px; align-items:center; }
+#conn-warn button { flex-shrink:0; background:white; color:#7f1d1d; border:none; border-radius:10px; padding:9px 12px; font-weight:800; font-size:13px; cursor:pointer; font-family:'DM Sans',sans-serif; }
+@media (min-width:641px) { #conn-warn { left:auto; right:20px; max-width:420px; } }
 /* v70: modalita' prova */
 .lv-test { display:flex; gap:8px; align-items:flex-start; background:#f5f3ff; border:1.5px dashed #a78bfa; border-radius:12px; padding:10px 12px; margin:4px 0 12px; font-size:13px; color:#4c1d95; cursor:pointer; line-height:1.4; }
 .lv-test input { width:20px; height:20px; margin-top:1px; flex-shrink:0; accent-color:#7c3aed; }
@@ -6573,6 +6580,58 @@ function openGuida(tab) {
 }
 function closeGuida() { var ov = document.getElementById('guida-modal'); if (ov) ov.classList.remove('open'); document.removeEventListener('keydown', _guidaEsc); }
 function _guidaEsc(e) { if (e.key === 'Escape') closeGuida(); }
+
+
+// ─── v71: CONNESSIONI LEGGERE ───────────────────────────────────────────
+// Firebase gratuito accetta al massimo 100 persone collegate insieme.
+// Chi lascia l'app in sottofondo per piu' di un minuto libera il posto;
+// quando torna si ricollega da sola e vede i dati aggiornati.
+// L'amministratrice e gli operatori collegati non si scollegano mai.
+var _bgTimer = null, _bgOffline = false;
+function _puoStaccarsi() { return !window._authUser; }
+document.addEventListener('visibilitychange', function() {
+  if (document.visibilityState === 'hidden') {
+    clearTimeout(_bgTimer);
+    _bgTimer = setTimeout(function() {
+      if (document.visibilityState === 'hidden' && _puoStaccarsi() && window._fbOffline) {
+        _bgOffline = true;
+        try { window._fbOffline(); } catch(e) {}
+      }
+    }, 60000);
+  } else {
+    clearTimeout(_bgTimer);
+    if (_bgOffline && window._fbOnline) {
+      _bgOffline = false;
+      try { window._fbOnline(); } catch(e) {}
+    }
+  }
+});
+// Se dopo qualche secondo non si riesce a collegarsi ai dati, lo dico chiaramente
+var _pubConn = null, _pubConnT0 = Date.now(), _pubConnTimer = null;
+function _avvisoConn(mostra) {
+  var b = document.getElementById('conn-warn');
+  if (mostra) {
+    if (b) return;
+    b = document.createElement('div'); b.id = 'conn-warn'; b.setAttribute('role', 'status');
+    b.innerHTML = '<span><b>Non riesco a collegarmi ai dati.</b> Forse c\'è poca rete, oppure in questo momento ci sono troppe persone collegate. Riprova tra qualche minuto.</span>'
+      + '<button type="button" onclick="location.reload()">Riprova</button>';
+    document.body.appendChild(b);
+  } else if (b) b.remove();
+}
+function _controllaConn() {
+  clearTimeout(_pubConnTimer);
+  if (_pubConn === true || _bgOffline || document.visibilityState !== 'visible') { _avvisoConn(false); return; }
+  _pubConnTimer = setTimeout(function(){
+    if (_pubConn !== true && !_bgOffline && document.visibilityState === 'visible') _avvisoConn(true);
+  }, 12000);
+}
+function _avviaControlloConn() {
+  if (!window._fbListenConnected) { setTimeout(_avviaControlloConn, 500); return; }
+  window._fbListenConnected(function(ok){ _pubConn = (ok === true); _controllaConn(); });
+  _controllaConn();
+}
+document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') { _pubConn = null; _controllaConn(); } });
+document.addEventListener('DOMContentLoaded', function(){ setTimeout(_avviaControlloConn, 300); });
 
 // Bottone "?": ora apre la guida (dentro c'e' anche il tour)
 function addTourButton() {
