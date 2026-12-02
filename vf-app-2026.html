@@ -487,6 +487,7 @@ body.on-live .hero { display:none; }
 
 /* ─── PRINT ─────────────────────────────────── */
 .print-box { position:relative; margin-left:auto; flex-shrink:0; }
+@media (max-width:360px) { .filter-bar-wrap > div:not(.filter-bar) { flex-wrap:wrap; row-gap:6px; } .print-box { margin-left:0 !important; } .print-btn-main { padding-left:9px !important; padding-right:9px !important; font-size:12px !important; } .valch-seg .seg-btn { padding-left:8px !important; padding-right:8px !important; font-size:12px !important; } }
 .print-label { font-size:11px; font-weight:600; color:var(--ink3); font-family:DM Sans,sans-serif; white-space:nowrap; }
 .btn-pdf { display:inline-flex; align-items:center; gap:5px; background:white; color:var(--green); border:1.5px solid var(--green2); border-radius:20px; padding:6px 14px; font-size:12px; font-weight:600; cursor:pointer; transition:all .15s; font-family:DM Sans,sans-serif; white-space:nowrap; }
 .btn-pdf:hover { background:var(--green); color:white; border-color:var(--green); }
@@ -563,6 +564,11 @@ body.on-live .hero { display:none; }
 .btn-update-min { background:var(--orange); color:white; border:none; border-radius:10px; padding:10px 16px; font-size:13px; font-weight:700; cursor:pointer; font-family:DM Sans,sans-serif; }
 .minute-input { width:70px; }
 
+
+/* v70: modalita' prova */
+.lv-test { display:flex; gap:8px; align-items:flex-start; background:#f5f3ff; border:1.5px dashed #a78bfa; border-radius:12px; padding:10px 12px; margin:4px 0 12px; font-size:13px; color:#4c1d95; cursor:pointer; line-height:1.4; }
+.lv-test input { width:20px; height:20px; margin-top:1px; flex-shrink:0; accent-color:#7c3aed; }
+.lv-test-on { background:#7c3aed; color:white; font-weight:800; font-size:13px; text-align:center; border-radius:10px; padding:8px 10px; margin-bottom:8px; }
 /* v59: gestione live dalla panchina */
 .lv-clock { background:#1a3a22; border-radius:16px; padding:10px 12px 12px; margin-bottom:8px; text-align:center; color:white; transition:background .3s; }
 .lv-clock.lv-last { background:#c2410c; }
@@ -1159,6 +1165,13 @@ body.on-live .hero { display:none; }
           <div style="font-size:11px;color:#0284c7">Archivia e riparte da zero</div>
         </div>
       </button>
+      <button onclick="scaricaCopiaDati()" style="width:100%;margin-top:10px;background:#f8fafc;border:2px solid #e2e8f0;border-radius:14px;padding:12px;cursor:pointer;font-family:DM Sans,sans-serif;display:flex;align-items:center;gap:10px;text-align:left">
+        <span style="font-size:20px">💾</span>
+        <div>
+          <div style="font-weight:700;font-size:13px;color:#475569">Salva una copia dei dati</div>
+          <div style="font-size:11px;color:#64748b">Partite ed eventi, senza le rose · consigliato una volta al mese</div>
+        </div>
+      </button>
       <button onclick="showArchivio()" style="width:100%;margin-top:10px;background:#f8fafc;border:2px solid #e2e8f0;border-radius:14px;padding:12px;cursor:pointer;font-family:DM Sans,sans-serif;display:flex;align-items:center;gap:10px;text-align:left">
         <span style="font-size:20px">🗂️</span>
         <div>
@@ -1285,8 +1298,8 @@ body.on-live .hero { display:none; }
           <button class="ftab active" onclick="setRosaCat('af')" id="rosa-tab-af">🩷 A2</button>
           <button class="ftab" onclick="setRosaCat('rf')" id="rosa-tab-rf">🟣 Ragazze</button>
           <button class="ftab" onclick="setRosaCat('alf')" id="rosa-tab-alf">🩵 Allieve</button>
-          <button class="ftab" onclick="setRosaCat('a1f')" id="rosa-tab-a1f">🏒 Indoor A1</button>
-          <button class="ftab" onclick="setRosaCat('alfi')" id="rosa-tab-alfi">🏒 Allieve Indoor</button>
+          <button class="ftab" onclick="setRosaCat('a1f')" id="rosa-tab-a1f">🏑 Indoor A1</button>
+          <button class="ftab" onclick="setRosaCat('alfi')" id="rosa-tab-alfi">🏑 Allieve Indoor</button>
           <button class="ftab" onclick="setRosaCat('cffb')" id="rosa-tab-cffb">🏆 CFFB</button>
           <button class="ftab" onclick="setRosaCat('rfi')" id="rosa-tab-rfi">🟣 Ragazze Indoor</button>
           <button class="ftab" onclick="setRosaCat('jf')" id="rosa-tab-jf">🩶 Juniores</button>
@@ -1580,6 +1593,9 @@ window.addEventListener('load', () => {
       });
     }
     window._fbListenLive(data => {
+      window._liveRaw = data || null;
+      // v70: una diretta di PROVA la vede solo l'amministratrice; per tutti gli altri non esiste
+      if (data && data.test && !_sonoAdmin()) data = null;
       const prev = liveData;
       liveData = data || null;
       // Detect new goal
@@ -2408,6 +2424,14 @@ function _nextMatchLine() {
     + _shortDate(n.date) + (n.time ? ' · ore ' + n.time : '') + (n.location ? '<br>📍 ' + venueLabel(n.location) : '') + '</div>';
 }
 function renderLivePage() {
+  // v70: avviso per l'admin quando la diretta e' una prova
+  setTimeout(function(){
+    var pg = document.getElementById('page-live'); if (!pg) return;
+    var b = document.getElementById('live-test-banner');
+    if (liveData && liveData.test) {
+      if (!b) { b = document.createElement('div'); b.id = 'live-test-banner'; b.className = 'lv-test-on'; b.textContent = '🧪 PROVA — questa diretta la vedi solo tu'; pg.insertBefore(b, pg.firstChild); }
+    } else if (b) b.remove();
+  }, 0);
   const el = document.getElementById('live-content');
   if (!el) return;
   if (!liveData || !liveData.active) {
@@ -2863,6 +2887,7 @@ function renderLiveAdminPanel() {
       <div class="form-field"><label>Partita</label>
         <select id="live-match-select">${_isLiveOnly && poolFiltered.length === 1 ? '' : '<option value="">— Seleziona —</option>'}${matchOpts}</select>
       </div>
+      ${_sonoAdmin() ? `<label class="lv-test"><input type="checkbox" id="live-test-chk"> 🧪 <b>Prova</b>: la diretta la vedi solo tu, le famiglie non vedono niente e il risultato non viene salvato</label>` : ''}
       <div class="lap-row">
         <button class="btn-live-start" onclick="startLive()">🔴 Avvia Live</button>
       </div>`;
@@ -2891,6 +2916,7 @@ function renderLiveAdminPanel() {
     var _cmtFocus = !!(_cmtInp && document.activeElement === _cmtInp);
     el.innerHTML = `
       <!-- v59: CRONOMETRO GRANDE (leggibile dalla panchina) + PUNTEGGIO -->
+      ${l.test ? '<div class="lv-test-on">🧪 MODALITÀ PROVA — la vedi solo tu, il risultato non viene salvato</div>' : ''}
       <div class="lv-clock">
         <div class="lv-clock-top">
           <span class="lv-q">${quarterLabel} <span style="opacity:.75;font-weight:600">(${_quarterMin(l.cat)}')</span></span>
@@ -3028,6 +3054,8 @@ function startLive() {
   };
   live.cornerHome = live.cornerHome || 0;
   live.cornerAway = live.cornerAway || 0;
+  var _chk = document.getElementById('live-test-chk');
+  if (_chk && _chk.checked && _sonoAdmin()) live.test = true;
   window._fbSaveLive(live);
 }
 
@@ -3060,6 +3088,7 @@ function finePartita() {
 
 function _saveLiveResultToMatch(l) {
   if (!l || !l.id) return;
+  if (l.test) return;   // v70: la prova non tocca la partita vera
   const all = [...allMatches, ...allIndoor];
   const target = all.find(function(x){ return x.id === l.id; });
   if (!target) return;
@@ -4535,7 +4564,7 @@ function showMissingResultsAlert() {
   var links = document.createElement('div');
   links.style.cssText = 'margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center';
   links.innerHTML = '<a href="https://fih.mps-service.it/main/tutti_i_campionati/SAN00" target="_blank" style="background:white;color:#dc2626;border-radius:8px;padding:5px 12px;font-size:12px;font-weight:700;text-decoration:none">&#127760; Risultati FIH</a>'
-    + '<a href="https://www.hockeyitaliano.net/" target="_blank" style="background:white;color:#dc2626;border-radius:8px;padding:5px 12px;font-size:12px;font-weight:700;text-decoration:none">&#127955; Hockey Italiano</a>';
+    + '<a href="https://www.hockeyitaliano.net/" target="_blank" style="background:white;color:#dc2626;border-radius:8px;padding:5px 12px;font-size:12px;font-weight:700;text-decoration:none">&#127953; Hockey Italiano</a>';
   var closeBtn = document.createElement('button');
   closeBtn.textContent = '✕ Chiudi';
   closeBtn.style.cssText = 'background:rgba(255,255,255,.2);color:white;border:none;border-radius:8px;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;margin-left:auto';
@@ -4590,6 +4619,27 @@ function showAdminLogin() {
 }
 let _isLiveOnly = false;
 const ADMIN_EMAIL = 'donatella.1975@hotmail.com';
+// v70: e' l'amministratrice (accesso Google verificato)?
+function scaricaCopiaDati() {
+  if (!_sonoAdmin()) return;
+  var pulisci = function(arr){ return (arr || []).map(function(m){ var c = Object.assign({}, m); return c; }); };
+  var dati = {
+    creato: new Date().toISOString(),
+    app: 'HP Valchisone Femminile',
+    nota: 'Copia di sicurezza: partite prato e indoor, eventi e archivio. Non contiene rose ne\' account.',
+    partitePrato: pulisci(allMatches), partiteIndoor: pulisci(allIndoor),
+    eventi: pulisci(allEvents), archivio: (typeof _archivioCache !== 'undefined' ? _archivioCache : null)
+  };
+  var blob = new Blob([JSON.stringify(dati, null, 1)], { type: 'application/json' });
+  var oggi = new Date(), dd = String(oggi.getDate()).padStart(2,'0'), mm = String(oggi.getMonth()+1).padStart(2,'0'), yy = String(oggi.getFullYear()).slice(2);
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'CopiaDatiApp_' + dd + mm + yy + '.json';
+  document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function _sonoAdmin() {
+  var u = window._authUser;
+  return !!(u && u.provider === 'google.com' && u.emailVerified && String(u.email).toLowerCase() === ADMIN_EMAIL);
+}
 var _authListening = false;
 
 function _loginMsg(t) {
@@ -6156,8 +6206,8 @@ function _testoFinale() {
 function shareMatch(m) {
   const d = new Date(m.date+'T12:00:00');
   const dateStr = d.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
-  const home = teamLong(m.home);
-  const away = teamLong(m.away);
+  const home = teamShort(m.home);
+  const away = teamShort(m.away);
   const score = (m.scoreHome !== undefined) ? ' — Risultato: '+m.scoreHome+'–'+m.scoreAway : '';
   const cat = CATS[m.cat] ? '\n🏷️ '+CATS[m.cat].label : '';
   const time = m.time ? ' ore '+m.time : '';
@@ -6477,7 +6527,7 @@ var GUIDA = {
   famiglie: [
     ['📲', 'Mettila sulla schermata del telefono', '<p>Così si apre come una normale app.</p><p><b>Android (Chrome):</b> menu <span class="g-k">⋮</span> in alto a destra → <span class="g-k">Aggiungi a schermata Home</span> o <span class="g-k">Installa app</span>.</p><p><b>iPhone (Safari):</b> tasto Condividi <span class="g-k">⬆️</span> in basso → <span class="g-k">Aggiungi alla schermata Home</span>. Se hai aperto il link da WhatsApp, prima scegli «Apri in Safari».</p>'],
     ['🏠', 'La pagina iniziale', '<p>In alto: <span class="g-k">🏑 Prato</span> e <span class="g-k">🏑 Indoor</span> (calendario e risultati), <span class="g-k">🔴 Live</span> (punteggio della partita in corso), <span class="g-k">Classifica</span> ed <span class="g-k">📅 Eventi</span> (finali).</p><p>Il riquadro verde <b>Prossime partite</b> mostra la prossima partita sul prato e la prossima indoor, con giorno, ora, paese e giorni che mancano. Toccala per vederla nel calendario.</p><p>L\'app si apre da sola sul campionato della prossima partita.</p>'],
-    ['🎯', 'Scegli cosa vedere', '<p>I pulsanti delle <b>categorie</b> mostrano solo quella squadra; <span class="g-k">Tutte</span> le mostra tutte.</p><p><span class="g-k">🟠 Valchisone</span> = solo le nostre partite. <span class="g-k">Tutte le squadre</span> = anche le altre del girone.</p><p>A ogni apertura ripartono Tutte le categorie e solo Valchisone.</p>'],
+    ['🎯', 'Scegli cosa vedere', '<p>Tocca una <b>categoria</b> per vedere solo quella squadra. Per vederne <b>più insieme</b> tocca il <span class="g-k">+</span> accanto alle altre; il <span class="g-k">−</span> le toglie. <span class="g-k">Tutte</span> le mostra tutte.</p><p><span class="g-k">🟠 Valchisone</span> = solo le nostre partite. <span class="g-k">Tutte le squadre</span> = anche le altre del girone.</p><p>A ogni apertura ripartono Tutte le categorie e solo Valchisone.</p>'],
     ['📅', 'Calendario e partite', '<p>Nel <b>Calendario</b> i giorni con partite hanno un pallino: tocca il giorno per vederle. In <b>Giornate</b> trovi l\'elenco per categoria.</p><p>Su ogni partita: <span class="g-k">🗺️ Naviga</span> apre Google Maps fino al campo; <span class="g-k">Condividi</span> manda data, ora e indirizzo su WhatsApp.</p>'],
     ['🔴', 'Punteggio in tempo reale', '<p>In <b>alcune partite</b> il punteggio viene aggiornato da bordo campo. Quando c\'è una diretta il pulsante <span class="g-k">🔴 Live</span> si accende e compare «Partita in corso!».</p><p>Vedi punteggio, quarto, tempo, <b>commenti dal campo</b> e <b>marcatrici</b>. Si aggiorna da solo, senza ricaricare.</p><p>L\'audio parte spento: tocca <span class="g-k">🔇 Audio</span> se vuoi il fischio. Il tempo ufficiale è quello dell\'arbitro.</p>'],
     ['🏆', 'Classifiche ed eventi', '<p>Le <b>classifiche</b> si calcolano da sole: punti, giocate, vinte (V), pareggiate (N), perse (P), gol fatti, subiti e differenza. Sotto ci sono i risultati per giornata.</p><p>In <b>📅 Eventi</b> trovi finali nazionali e qualificazioni con date e città.</p>'],
