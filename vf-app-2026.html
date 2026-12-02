@@ -1506,7 +1506,9 @@ const DEFAULT_FIELDS = [
   'Centro S. Comunale - Via Milano, 65, 27030 Castello dAgogna PV',
   'C.S. Seveninfinity - Via Toscana, 7, 20064 Gorgonzola MI'
 ];
-let fPartite = 'all', fIndoor = 'all', fPartiteExtra = null, fIndoorExtra = null, onlyValch = true;
+let fPartite = 'all', fIndoor = 'all', fPartiteExtra = [], fIndoorExtra = [], onlyValch = true;
+// v69: si possono aggiungere piu' categorie (non solo una in piu')
+function _exHas(ex, c) { return Array.isArray(ex) && ex.indexOf(c) >= 0; }
 // v57: a ogni apertura l'app riparte da Tutte le categorie + solo Valchisone
 // (la scelta vale finche' l'app resta aperta; non viene piu' ricordata)
 try { localStorage.removeItem('vf_filtri'); } catch(e) {}
@@ -1716,8 +1718,8 @@ function renderGiornate(sport) {
   let allMs;
   if (activeFilter === 'all') {
     allMs = pool;
-  } else if (activeExtra) {
-    allMs = pool.filter(m => m.cat === activeFilter || m.cat === activeExtra);
+  } else if (activeExtra.length) {
+    allMs = pool.filter(m => m.cat === activeFilter || _exHas(activeExtra, m.cat));
   } else {
     allMs = pool.filter(m => m.cat === activeFilter);
   }
@@ -1775,15 +1777,15 @@ function buildFilters(containerId, active, setter, includeValch, indoorOnly) {
   const addFn = containerId==='filter-partite' ? 'addFPartiteExtra' : 'addFIndoorExtra';
   let html = chips.map(ch => {
     if (ch.v === 'all') {
-      const isActive = active==='all' && !extra;
+      const isActive = active==='all';
       return `<button class="ftab${isActive?' active':''}" onclick="${setter}('all')" title="${ch.lf||ch.l}">${ch.l}</button>`;
     }
     const isPrimary = active===ch.v;
-    const isExtra = extra===ch.v;
+    const isExtra = _exHas(extra, ch.v);
     const isActive = isPrimary || isExtra;
     const showPlus = active!=='all' && !isPrimary && !isExtra;
     const _sh = (CATS[ch.v] && CATS[ch.v].icon ? CATS[ch.v].icon + ' ' : '') + ({af:'A2',cffb:'Coppa',rf:'U16',alf:'U14',jf:'U20',a1f:'A1',jfi:'U20',rfi:'U16',alfi:'U14'}[ch.v] || ch.l);
-    return `<span style="display:inline-flex;align-items:center;gap:2px;flex-shrink:0"><button class="ftab${isActive?' active':''}" onclick="${setter}('${ch.v}')" title="${ch.lf||ch.l}"><span class="chip-long">${ch.l}</span><span class="chip-short">${_sh}</span></button>${showPlus?`<button onclick="${addFn}('${ch.v}')" style="background:#e5e7eb;color:#6b7280;border:none;border-radius:50%;width:18px;height:18px;font-size:11px;font-weight:700;cursor:pointer;line-height:1;padding:0" title="Aggiungi ${ch.lf||ch.l}">+</button>`:''}</span>`;
+    return `<span style="display:inline-flex;align-items:center;gap:2px;flex-shrink:0"><button class="ftab${isActive?' active':''}" onclick="${setter}('${ch.v}')" title="${ch.lf||ch.l}"><span class="chip-long">${ch.l}</span><span class="chip-short">${_sh}</span></button>${showPlus?`<button onclick="${addFn}('${ch.v}')" style="background:#e5e7eb;color:#6b7280;border:none;border-radius:50%;width:22px;height:22px;font-size:13px;font-weight:800;cursor:pointer;line-height:1;padding:0" title="Aggiungi ${ch.lf||ch.l}" aria-label="Aggiungi ${ch.lf||ch.l}">+</button>`:''}${isExtra?`<button onclick="${addFn}('${ch.v}')" style="background:#fee2e2;color:#b91c1c;border:none;border-radius:50%;width:22px;height:22px;font-size:13px;font-weight:800;cursor:pointer;line-height:1;padding:0" title="Togli ${ch.lf||ch.l}" aria-label="Togli ${ch.lf||ch.l}">−</button>`:''}</span>`;
   }).join('');
   // Valchisone button is rendered separately in HTML
   c.innerHTML = html;
@@ -1791,10 +1793,10 @@ function buildFilters(containerId, active, setter, includeValch, indoorOnly) {
 
 function setFPartite(v) {
   if (v === 'all') {
-    fPartite = 'all'; fPartiteExtra = null;
+    fPartite = 'all'; fPartiteExtra = [];
   } else {
     // Click singolo: seleziona solo questa, deseleziona tutto il resto
-    fPartite = v; fPartiteExtra = null;
+    fPartite = v; fPartiteExtra = [];
   }
   buildFilters('filter-partite', fPartite, 'setFPartite', true, false);
   _saveFiltri(); _autoMonth('prato');
@@ -1803,9 +1805,9 @@ function setFPartite(v) {
 }
 function setFIndoor(v) {
   if (v === 'all') {
-    fIndoor = 'all'; fIndoorExtra = null;
+    fIndoor = 'all'; fIndoorExtra = [];
   } else {
-    fIndoor = v; fIndoorExtra = null;
+    fIndoor = v; fIndoorExtra = [];
   }
   buildFilters('filter-indoor', fIndoor, 'setFIndoor', true, true);
   _saveFiltri(); _autoMonth('indoor');
@@ -1825,13 +1827,13 @@ function toggleValch() {
   });
 }
 function addFPartiteExtra(v) {
-  fPartiteExtra = (fPartiteExtra === v) ? null : v;
+  fPartiteExtra = _exHas(fPartiteExtra, v) ? fPartiteExtra.filter(function(x){ return x !== v; }) : fPartiteExtra.concat([v]);
   buildFilters('filter-partite', fPartite, 'setFPartite', true, false);
   renderCalendar(); renderMatches(); updateHeroStats(); renderNextMatchBanner();
   if (document.getElementById('view-gio-prato') && document.getElementById('view-gio-prato').style.display !== 'none') renderGiornate('prato');
 }
 function addFIndoorExtra(v) {
-  fIndoorExtra = (fIndoorExtra === v) ? null : v;
+  fIndoorExtra = _exHas(fIndoorExtra, v) ? fIndoorExtra.filter(function(x){ return x !== v; }) : fIndoorExtra.concat([v]);
   buildFilters('filter-indoor', fIndoor, 'setFIndoor', true, true);
   renderCalendarIndoor(); renderIndoor(); updateHeroStats(); renderNextMatchBanner();
   if (document.getElementById('view-gio-indoor') && document.getElementById('view-gio-indoor').style.display !== 'none') renderGiornate('indoor');
@@ -1843,7 +1845,7 @@ function _autoMonth(sport) {
   var isI = sport === 'indoor';
   var pool = isI ? allIndoor : allMatches;
   var f = isI ? fIndoor : fPartite, fx = isI ? fIndoorExtra : fPartiteExtra;
-  var ms = pool.filter(function(m){ return f === 'all' || m.cat === f || (fx && m.cat === fx); })
+  var ms = pool.filter(function(m){ return f === 'all' || m.cat === f || _exHas(fx, m.cat); })
                .filter(function(m){ return !onlyValch || m.home.toUpperCase().includes(VALCH) || m.away.toUpperCase().includes(VALCH); });
   if (!ms.length) return;
   var y = isI ? calIndoorYear : calYear, mo = isI ? calIndoorMonth : calMonth;
@@ -1861,7 +1863,7 @@ function renderCalendar() {
   if (!titleEl || !gridEl) return;
   titleEl.textContent = MONTHS_IT[calMonth] + ' ' + calYear;
   const matchDates = new Set(allMatches
-    .filter(m => fPartite==='all'||m.cat===fPartite||(fPartiteExtra&&m.cat===fPartiteExtra))
+    .filter(m => fPartite==='all'||m.cat===fPartite||_exHas(fPartiteExtra,m.cat))
     .filter(m => !onlyValch || m.home.toUpperCase().includes(VALCH) || m.away.toUpperCase().includes(VALCH))
     .map(m => m.date));
   const firstDay = new Date(calYear, calMonth, 1).getDay();
@@ -1912,7 +1914,7 @@ function renderMatches() {
   buildFilters('filter-partite', fPartite, 'setFPartite', true, false);
   const pratoIds = PRATO_IDS, indoorIds = INDOOR_IDS;
   const _msBase = allMatches
-    .filter(m => fPartite==='all' || m.cat===fPartite || (fPartiteExtra && m.cat===fPartiteExtra))
+    .filter(m => fPartite==='all' || m.cat===fPartite || _exHas(fPartiteExtra, m.cat))
     .filter(m => !onlyValch || m.home.toUpperCase().includes(VALCH) || m.away.toUpperCase().includes(VALCH))
     .filter(m => !calSelected || m.date===calSelected);
   const _msTodo = _msBase.filter(m => m.scoreHome===undefined||m.scoreAway===undefined).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
@@ -1923,7 +1925,7 @@ function renderMatches() {
     const hasCats = e.cats && e.cats.length > 0;
     if (hasCats && e.cats.every(c => indoorIds.includes(c))) return false;
     if (fPartite !== 'all') {
-      if (hasCats && !(e.cats.includes(fPartite) || (fPartiteExtra && e.cats.includes(fPartiteExtra)))) return false;
+      if (hasCats && !(e.cats.includes(fPartite) || fPartiteExtra.some(x => e.cats.includes(x)))) return false;
     } else if (hasCats && !e.cats.some(c => pratoIds.includes(c))) return false;
     if (calSelected) { const s=e.dateStart||'', en=e.dateEnd||e.dateStart||''; return calSelected>=s && calSelected<=en; }
     return true;
@@ -1986,7 +1988,7 @@ function renderCalendarIndoor() {
   if (!titleEl || !gridEl) return;
   titleEl.textContent = MONTHS_IT[calIndoorMonth] + ' ' + calIndoorYear;
   const matchDates = new Set(allIndoor
-    .filter(m => fIndoor==='all'||m.cat===fIndoor||(fIndoorExtra&&m.cat===fIndoorExtra))
+    .filter(m => fIndoor==='all'||m.cat===fIndoor||_exHas(fIndoorExtra,m.cat))
     .filter(m => !onlyValch || m.home.toUpperCase().includes(VALCH) || m.away.toUpperCase().includes(VALCH))
     .map(m => m.date));
   const todayStr = _todayLocal();
@@ -2021,7 +2023,7 @@ function renderIndoor() {
   buildFilters('filter-indoor', fIndoor, 'setFIndoor', true, true);
   const indoorIds=INDOOR_IDS, pratoIds=PRATO_IDS;
   const ms = allIndoor
-    .filter(m => fIndoor==='all' || m.cat===fIndoor || (fIndoorExtra && m.cat===fIndoorExtra))
+    .filter(m => fIndoor==='all' || m.cat===fIndoor || _exHas(fIndoorExtra, m.cat))
     .filter(m => !onlyValch || m.home.toUpperCase().includes(VALCH) || m.away.toUpperCase().includes(VALCH))
     .filter(m => !calIndoorSelected || m.date===calIndoorSelected);
   // v48: anche l'evento segue il giorno scelto e la seconda categoria
@@ -2030,7 +2032,7 @@ function renderIndoor() {
     if (hasCats && e.cats.every(c => pratoIds.includes(c))) return false;
     if (fIndoor !== 'all') {
       if (!hasCats) return false;
-      if (!(e.cats.includes(fIndoor) || (fIndoorExtra && e.cats.includes(fIndoorExtra)))) return false;
+      if (!(e.cats.includes(fIndoor) || fIndoorExtra.some(x => e.cats.includes(x)))) return false;
     } else if (hasCats && !e.cats.some(c => indoorIds.includes(c))) return false;
     if (calIndoorSelected) { const s0=e.dateStart||'', s1=e.dateEnd||e.dateStart||''; return calIndoorSelected>=s0 && calIndoorSelected<=s1; }
     return true;
@@ -4197,7 +4199,7 @@ function _nmbCats(sport, tab) {
   var pi = tab === 'indoor';
   var f = pi ? fIndoor : fPartite, fx = pi ? fIndoorExtra : fPartiteExtra;
   if (f === 'all') return null;
-  var sel = [f]; if (fx) sel.push(fx);
+  var sel = [f].concat(fx || []);
   if ((sport === 'indoor') === pi) return sel;
   var map = pi ? NMB_I2P : NMB_P2I, out = [];
   sel.forEach(function(c){ (map[c] || []).forEach(function(x){ if (out.indexOf(x) < 0) out.push(x); }); });
@@ -4267,7 +4269,7 @@ function goToNextMatch(sport, cat, ds) {
   var isI = sport === 'indoor';
   if ((currentPage === 'indoor') !== isI || (currentPage !== 'indoor' && currentPage !== 'partite')) switchSport(sport);
   var f = isI ? fIndoor : fPartite, fx = isI ? fIndoorExtra : fPartiteExtra;
-  if (f !== 'all' && f !== cat && fx !== cat) { if (isI) setFIndoor(cat); else setFPartite(cat); }
+  if (f !== 'all' && f !== cat && !_exHas(fx, cat)) { if (isI) setFIndoor(cat); else setFPartite(cat); }
   goToMatchDay(sport, ds);
   // porta sotto gli occhi il calendario con il giorno selezionato
   setTimeout(function(){ var t = document.querySelector('#page-' + (isI ? 'indoor' : 'partite') + ' .cal-wrap'); if (t && t.scrollIntoView) t.scrollIntoView({behavior:'smooth', block:'start'}); }, 200);
@@ -5112,14 +5114,14 @@ function quickPrint(section, mode, format, isRefresh) {
   const sport     = isIndoor ? '🏑 Indoor' : '🏑 Hockey Prato';
   const catFilter = isIndoor ? fIndoor : fPartite;
   const catExtra2 = isIndoor ? fIndoorExtra : fPartiteExtra;
-  const catName   = (catFilter === 'all' ? 'Tutte le categorie' : (CATS[catFilter]?.label||catFilter) + (catExtra2 ? ' + '+(CATS[catExtra2]?.label||catExtra2) : '')) + (onlyValch ? ' · solo HP Valchisone' : ' · tutte le squadre');
+  const catName   = (catFilter === 'all' ? 'Tutte le categorie' : (CATS[catFilter]?.label||catFilter) + (catExtra2.length ? catExtra2.map(x => ' + '+(CATS[x]?.label||x)).join('') : '')) + (onlyValch ? ' · solo HP Valchisone' : ' · tutte le squadre');
   const today     = new Date().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const indoorCats = INDOOR_IDS;
   const pratoIds   = PRATO_IDS;
 
   const catExtra = isIndoor ? fIndoorExtra : fPartiteExtra;
   let ms = (isIndoor ? allIndoor : allMatches)
-    .filter(m => catFilter === 'all' || m.cat === catFilter || (catExtra && m.cat === catExtra))
+    .filter(m => catFilter === 'all' || m.cat === catFilter || _exHas(catExtra, m.cat))
     .filter(m => !onlyValch || m.home.toUpperCase().includes(VALCH) || m.away.toUpperCase().includes(VALCH))
     .sort((a,b) => (a.date+a.time).localeCompare(b.date+b.time));
 
@@ -5130,14 +5132,14 @@ function quickPrint(section, mode, format, isRefresh) {
         if (hasCats && e.cats.every(c => pratoIds.includes(c))) return false;
         if (catFilter !== 'all') {
           if (!hasCats) return true;
-          return e.cats.includes(catFilter) || (catExtra && e.cats.includes(catExtra));
+          return e.cats.includes(catFilter) || catExtra.some(x => e.cats.includes(x));
         }
         if (hasCats && !e.cats.some(c => indoorCats.includes(c))) return false;
       } else {
         if (hasCats && e.cats.every(c => indoorCats.includes(c))) return false;
         if (catFilter !== 'all') {
           if (!hasCats) return true;
-          return e.cats.includes(catFilter) || (catExtra && e.cats.includes(catExtra));
+          return e.cats.includes(catFilter) || catExtra.some(x => e.cats.includes(x));
         }
         if (hasCats && !e.cats.some(c => pratoIds.includes(c))) return false;
       }
@@ -6232,7 +6234,7 @@ function updateHeroStats() {
   const cat   = sport === 'prato' ? fPartite   : fIndoor;
   const catEx = sport === 'prato' ? fPartiteExtra : fIndoorExtra;
   const ms = base
-    .filter(m => cat === 'all' || m.cat === cat || (catEx && m.cat === catEx))
+    .filter(m => cat === 'all' || m.cat === cat || _exHas(catEx, m.cat))
     .filter(m => !onlyValch || m.home.toUpperCase().includes(VALCH) || m.away.toUpperCase().includes(VALCH));
   const total     = ms.length;
   const played    = ms.filter(m => m.scoreHome !== undefined).length;
@@ -6246,11 +6248,11 @@ function updateHeroStats() {
     + '<span style="font-family:Bricolage Grotesque,sans-serif;font-size:20px;font-weight:800;color:' + (textColor||'white') + ';line-height:1">' + val + '</span>'
     + '<span style="font-size:10px;color:' + (textColor ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.8)') + ';font-weight:600;text-transform:uppercase;letter-spacing:.5px">' + label + '</span></div>';
   // Mostra chip solo se categoria specifica selezionata o filtro Valchisone attivo
-  const catFiltered = cat !== 'all' || catEx || onlyValch;
+  const catFiltered = cat !== 'all' || catEx.length > 0 || onlyValch;
   if (!catFiltered) { statsEl.innerHTML = ''; return; }
   let html = chip('Totali', total) + chip('Giocate', played);
   if (upcoming > 0) html += chip('Prossime', upcoming);
-  if (valchPlayed.length > 0 && (cat !== 'all' || catEx)) {
+  if (valchPlayed.length > 0 && (cat !== 'all' || catEx.length > 0)) {
     html += chip('V', valchW, '#22c55e', 'white');
     if (valchD > 0) html += chip('N', valchD, '#f59e0b', 'white');
     html += chip('P', valchL, '#ef4444', 'white');
