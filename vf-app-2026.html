@@ -569,6 +569,8 @@ body.on-live .hero { display:none; }
 
 
 /* v71: avviso connessione */
+#conn-pill { position:fixed; left:50%; transform:translateX(-50%); bottom:16px; white-space:nowrap; z-index:10040; background:rgba(17,24,39,.85); color:white; border-radius:20px; padding:7px 14px; font-size:12.5px; font-weight:700; box-shadow:0 4px 14px rgba(0,0,0,.2); pointer-events:none; }
+
 #conn-warn { position:fixed; left:12px; right:12px; bottom:14px; z-index:10040; background:#7f1d1d; color:white; border-radius:14px; padding:12px 14px; font-size:13.5px; line-height:1.4; box-shadow:0 8px 30px rgba(0,0,0,.3); display:flex; gap:10px; align-items:center; }
 #conn-warn button { flex-shrink:0; background:white; color:#7f1d1d; border:none; border-radius:10px; padding:9px 12px; font-weight:800; font-size:13px; cursor:pointer; font-family:'DM Sans',sans-serif; }
 @media (min-width:641px) { #conn-warn { left:auto; right:20px; max-width:420px; } }
@@ -6584,7 +6586,7 @@ function _guidaEsc(e) { if (e.key === 'Escape') closeGuida(); }
 
 // ─── v71: CONNESSIONI LEGGERE ───────────────────────────────────────────
 // Firebase gratuito accetta al massimo 100 persone collegate insieme.
-// Chi lascia l'app in sottofondo per piu' di un minuto libera il posto;
+// Chi lascia l'app in sottofondo per piu' di 5 minuti libera il posto (v72: prima era 1 minuto);
 // quando torna si ricollega da sola e vede i dati aggiornati.
 // L'amministratrice e gli operatori collegati non si scollegano mai.
 var _bgTimer = null, _bgOffline = false;
@@ -6597,7 +6599,7 @@ document.addEventListener('visibilitychange', function() {
         _bgOffline = true;
         try { window._fbOffline(); } catch(e) {}
       }
-    }, 60000);
+    }, 300000);
   } else {
     clearTimeout(_bgTimer);
     if (_bgOffline && window._fbOnline) {
@@ -6618,12 +6620,28 @@ function _avvisoConn(mostra) {
     document.body.appendChild(b);
   } else if (b) b.remove();
 }
+function _haDati() { return (allMatches && allMatches.length) || (allIndoor && allIndoor.length); }
+function _pillConn(mostra) {
+  var p = document.getElementById('conn-pill');
+  if (mostra) {
+    if (p) return;
+    p = document.createElement('div'); p.id = 'conn-pill'; p.setAttribute('role', 'status');
+    p.textContent = '\u23f3 Riconnessione in corso\u2026';
+    document.body.appendChild(p);
+  } else if (p) p.remove();
+}
 function _controllaConn() {
   clearTimeout(_pubConnTimer);
-  if (_pubConn === true || _bgOffline || document.visibilityState !== 'visible') { _avvisoConn(false); return; }
+  if (_pubConn === true || _bgOffline || document.visibilityState !== 'visible') { _avvisoConn(false); _pillConn(false); return; }
+  // v72: con i dati gia' visibili basta una scritta discreta; l'avviso rosso solo se non arriva niente
   _pubConnTimer = setTimeout(function(){
-    if (_pubConn !== true && !_bgOffline && document.visibilityState === 'visible') _avvisoConn(true);
-  }, 12000);
+    if (_pubConn === true || _bgOffline || document.visibilityState !== 'visible') return;
+    if (_haDati()) _pillConn(true);
+    else _pubConnTimer = setTimeout(function(){
+      if (_pubConn !== true && !_bgOffline && document.visibilityState === 'visible' && !_haDati()) _avvisoConn(true);
+      else if (_pubConn !== true && _haDati()) _pillConn(true);
+    }, 12000);
+  }, 8000);
 }
 function _avviaControlloConn() {
   if (!window._fbListenConnected) { setTimeout(_avviaControlloConn, 500); return; }
